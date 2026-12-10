@@ -30,10 +30,18 @@ jobs:
             P=$(dirname "$(find work/tpl -name gradlew -print -quit)")
           else
             echo "Tai mau chinh thuc cua Fabric, nhanh 1.21.11"
-            git clone --depth 1 --branch 1.21.11 https://github.com/FabricMC/fabric-example-mod.git work/tpl || { echo "KHONG TIM THAY nhanh 1.21.11 cua fabric-example-mod. Hay upload zip mau tu fabricmc.net/develop"; exit 1; }
+            git clone --depth 1 --branch 1.21.11 https://github.com/FabricMC/fabric-example-mod.git work/tpl
             P=work/tpl
           fi
-          grep -q yarn_mappings "$P/gradle.properties" || { echo "Mau nay khong dung Yarn. Gui cho Claude noi dung gradle.properties"; exit 1; }
+          echo "=== gradle.properties ==="; cat "$P/gradle.properties"
+          echo "=== mappings trong build.gradle ==="; grep -n "mappings" "$P/build.gradle" || true
+          if ! grep -q yarn_mappings "$P/gradle.properties"; then
+            YARN=$(curl -fsS https://meta.fabricmc.net/v2/versions/yarn/1.21.11 | python3 -c "import sys,json;d=json.load(sys.stdin);print(d[0]['version'] if d else '')")
+            test -n "$YARN" || { echo "KHONG co Yarn cho 1.21.11. Bao Claude de chuyen code sang ten Mojang"; exit 1; }
+            echo "Dung Yarn: $YARN"
+            sed -i "s|loom.officialMojangMappings()|\"net.fabricmc:yarn:${YARN}:v2\"|" "$P/build.gradle"
+            grep -q "yarn:${YARN}" "$P/build.gradle" || { echo "Khong va duoc build.gradle"; exit 1; }
+          fi
           if grep -q splitEnvironmentSourceSets "$P/build.gradle"; then JD="$P/src/client/java"; else JD="$P/src/main/java"; fi
           rm -rf "$P/src/main/java" "$P/src/client/java" "$P/src/test"
           mkdir -p "$JD" "$P/src/main/resources"
