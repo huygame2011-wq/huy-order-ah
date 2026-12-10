@@ -1,0 +1,43 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Ghep mod vao project mau
+        run: |
+          set -e
+          TPL=""; SRC=""
+          for z in *.zip; do
+            if unzip -l "$z" | grep -q "gradlew$"; then TPL="$z"; else SRC="$z"; fi
+          done
+          echo "Template: $TPL | Source: $SRC"
+          test -n "$TPL" && test -n "$SRC"
+          mkdir -p work/tpl work/mod
+          unzip -q "$TPL" -d work/tpl
+          unzip -q "$SRC" -d work/mod
+          G=$(find work/tpl -name gradlew -print -quit)
+          P=$(dirname "$G")
+          S=$(find work/mod -maxdepth 2 -type d -name src -print -quit)
+          rm -rf "$P/src/main/java" "$P/src/client" "$P/src/test"
+          cp -r "$S"/. "$P/src/"
+          rm -rf "$P/src/test"
+          echo "PROJ=$P" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          cd "$PROJ"
+          chmod +x gradlew
+          ./gradlew build -x test --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: huy-order-ah-jar
+          path: |
+            ${{ env.PROJ }}/build/libs/*.jar
+            !${{ env.PROJ }}/build/libs/*-sources.jar
