@@ -11,24 +11,34 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Ghep mod vao project mau
+      - name: Chuan bi project
         run: |
           set -e
-          TPL=""; SRC=""
-          for z in *.zip; do
-            if unzip -l "$z" | grep -q "gradlew$"; then TPL="$z"; else SRC="$z"; fi
-          done
-          echo "Template: $TPL | Source: $SRC"
-          test -n "$TPL" && test -n "$SRC"
-          mkdir -p work/tpl work/mod
-          unzip -q "$TPL" -d work/tpl
+          SRC=$(find . -maxdepth 2 -name 'huy-order-ah-source*.zip' -not -path './work/*' | head -1)
+          test -n "$SRC" || { echo "THIEU huy-order-ah-source.zip trong kho"; exit 1; }
+          mkdir -p work/mod
           unzip -q "$SRC" -d work/mod
-          G=$(find work/tpl -name gradlew -print -quit)
-          P=$(dirname "$G")
-          S=$(find work/mod -maxdepth 2 -type d -name src -print -quit)
-          rm -rf "$P/src/main/java" "$P/src/client" "$P/src/test"
-          cp -r "$S"/. "$P/src/"
-          rm -rf "$P/src/test"
+          MODSRC=$(find work/mod -maxdepth 2 -type d -name src | head -1)
+          TPLZIP=""
+          while IFS= read -r z; do
+            if unzip -l "$z" | grep -q 'gradlew$'; then TPLZIP="$z"; break; fi
+          done < <(find . -maxdepth 2 -name '*.zip' -not -name 'huy-order-ah-source*' -not -path './work/*')
+          if [ -n "$TPLZIP" ]; then
+            echo "Dung zip mau: $TPLZIP"
+            mkdir -p work/tpl
+            unzip -q "$TPLZIP" -d work/tpl
+            P=$(dirname "$(find work/tpl -name gradlew -print -quit)")
+          else
+            echo "Tai mau chinh thuc cua Fabric, nhanh 1.21.11"
+            git clone --depth 1 --branch 1.21.11 https://github.com/FabricMC/fabric-example-mod.git work/tpl || { echo "KHONG TIM THAY nhanh 1.21.11 cua fabric-example-mod. Hay upload zip mau tu fabricmc.net/develop"; exit 1; }
+            P=work/tpl
+          fi
+          grep -q yarn_mappings "$P/gradle.properties" || { echo "Mau nay khong dung Yarn. Gui cho Claude noi dung gradle.properties"; exit 1; }
+          if grep -q splitEnvironmentSourceSets "$P/build.gradle"; then JD="$P/src/client/java"; else JD="$P/src/main/java"; fi
+          rm -rf "$P/src/main/java" "$P/src/client/java" "$P/src/test"
+          mkdir -p "$JD" "$P/src/main/resources"
+          cp -r "$MODSRC/main/java/." "$JD/"
+          cp "$MODSRC/main/resources/fabric.mod.json" "$P/src/main/resources/fabric.mod.json"
           echo "PROJ=$P" >> "$GITHUB_ENV"
       - name: Build
         run: |
